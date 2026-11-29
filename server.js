@@ -1,10 +1,26 @@
 const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
 const multer = require('multer');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 
 const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+    cors: {
+        origin: [
+            'https://vercel.app',
+            'http://localhost:5500',
+            'http://127.0.0.1:5500',
+            'http://localhost:5173',
+            'http://localhost:3000'
+        ],
+        methods: ['GET', 'POST']
+    }
+});
+
 const PORT = process.env.PORT || 3001;
 const FREESOUND_API_KEY = process.env.FREESOUND_API_KEY || process.env.VITE_FREESOUND_API_KEY || '';
 
@@ -399,6 +415,74 @@ app.delete("/api/admin/users", (req, res) => {
   res.json({ ok: true, users: db.usuarios_autorizados });
 });
 
-app.listen(PORT, () => {
-  console.log(`Servidor EthnoReaper Studio corriendo en el puerto ${PORT}`);
+// ==========================================================================
+// SALAS DE JAM EN VIVO MULTIJUGADOR (SOCKET.IO)
+// ==========================================================================
+const jamRooms = new Map();
+
+io.on('connection', (socket) => {
+  socket.on('join-jam-room', ({ roomId, userName }) => {
+    const cleanRoom = String(roomId || '').trim().toUpperCase();
+    if (!cleanRoom) return;
+
+    socket.join(cleanRoom);
+    socket.data.roomId = cleanRoom;
+    socket.data.userName = userName || 'Músico Invitado';
+
+    if (!jamRooms.has(cleanRoom)) {
+      jamRooms.set(cleanRoom, { users: new Map() });
+    }
+    const room = jamRooms.get(cleanRoom);
+    room.users.set(socket.id, socket.data.userName);
+
+    io.to(cleanRoom).emit('jam-users-update', {
+      roomId: cleanRoom,
+      users: Array.from(room.users.values())
+    });
+  });
+
+  // Transmitir nota tocada en vivo a los demás músicos de la sala
+  socket.on('jam-live-note', (payload) => {
+    const roomId = socket.data.roomId;
+    if (!roomId) return;
+    socket.to(roomId).emit('jam-live-note', {
+      ...payload,
+      sender: socket.data.userName
+    });
+  });
+
+  // Sincronizar cambios en el Piano Roll (agregar o borrar notas)
+  socket.on('jam-sync-tracks', (payload) => {
+    const roomId = socket.data.roomId;
+    if (!roomId) return;
+    socket.to(roomId).emit('jam-sync-tracks', payload);
+  });
+
+  // Sincronizar Play / Stop y BPM
+  socket.on('jam-transport', (payload) => {
+    const roomId = socket.data.roomId;
+    if (!roomId) return;
+    socket.to(roomId).emit('jam-transport', payload);
+  });
+
+  socket.on('disconnect', () => {
+    const roomId = socket.data.roomId;
+    if (roomId && jamRooms.has(roomId)) {
+      const room = jamRooms.get(roomId);
+      room.users.delete(socket.id);
+      if (room.users.size === 0) {
+        jamRooms.delete(roomId);
+      } else {
+        io.to(roomId).emit('jam-users-update', {
+          roomId,
+          users: Array.from(room.users.values())
+        });
+      }
+    }
+  });
 });
+
+server.listen(PORT, () => {
+  console.log(`Servidor EthnoReaper Studio + Jam en Vivo corriendo en el puerto ${PORT}`);
+});
+
