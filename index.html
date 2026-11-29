@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EthnoReaper Studio — DAW Ultraliviano &amp; Estudio Tiny Desk</title>
+  <link rel="preconnect" href="https://googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+    <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#e88d38" />
+  <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
+  <script src="https://jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"></script>
+  <script src="https://jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+  <script src="https://jsdelivr.net/npm/libflacjs@5.4.0/dist/libflac.min.js"></script>
+
+</head>
+<body>
+  <header class="top-navbar">
+    <div class="brand-area" onclick="switchView('landing')" style="display:flex; align-items:center; gap:0.65rem;">
+      <img src="logo-ethnoreaper.jpg" alt="Logo EthnoReaper Studio" style="height:40px; width:auto; border-radius:8px; border:1px solid var(--amber-primary); box-shadow:0 2px 10px rgba(232,141,56,0.3);" />
+      <h1 class="brand-title">EthnoReaper <span class="accent-warm">Studio</span></h1>
+    </div>
+
+
+<nav class="main-nav">
+  <button class="nav-btn active" data-view="landing" onclick="switchView('landing')" data-i18n="nav_home">Tiny Desk</button>
+  <button class="nav-btn" data-view="studio" onclick="switchView('studio')" data-i18n="nav_studio">Estudio DAW</button>
+</nav>
+
+
+    <div class="nav-actions">
+   <button id="btn-open-login" class="btn-secondary-warm btn-xs" onclick="openAuthModal()">🔑 Ingresar</button>
+   <button id="btn-admin-users-modal" class="btn-primary-warm btn-xs" style="display:none;" onclick="openAdminUsersModal()">👑 Usuarios</button>
+   <span id="user-session-badge" class="mono-badge" style="display:none;"></span>
+   <button id="btn-logout" class="btn-secondary-warm btn-xs" style="display:none;" onclick="logoutSession()">Salir</button>
+
+      <div id="backend-status" class="status-pill status-checking" title="Estado del servidor Render">
+        <span class="dot"></span> <span id="backend-status-text">Conectando...</span>
+      </div>
+      <select id="lang-selector" class="warm-select" onchange="setLanguage(this.value)" aria-label="Idioma">
+        <option value="es">ES</option>
+        <option value="en">EN</option>
+        <option value="fr">FR</option>
+      </select>
+    </div>
+  </header>
+
+  <main id="view-landing" class="view-section active">
+    <section class="hero-tinydesk">
+      <div class="hero-logo-banner" style="grid-column: 1 / -1; display:flex; justify-content:center; margin-bottom:0.8rem;">
+        <img src="logo-ethnoreaper.jpg" alt="EthnoReaper Studio" style="width:100%; max-width:760px; height:auto; max-height:420px; object-fit:contain; border-radius:14px; border:1px solid var(--amber-primary); background:#14110f; box-shadow:0 10px 30px rgba(0,0,0,0.55);" />
+      </div>
+
+        <div class="hero-content">
+          <span class="hero-tag" data-i18n="hero_tag">SALA DE ENSAYO ÍNTIMA • LATENCIA CERO</span>
+          <h2 data-i18n="hero_title">Graba en Vivo. <span class="accent-warm">Fusión Orgánica.</span></h2>
+          <p class="hero-subtitle" data-i18n="hero_subtitle">
+            Estación de trabajo ultraliviana inspirada en la eficiencia de REAPER y la calidez de un concierto acústico Tiny Desk. Explora <span id="hero-inst-count">30</span> instrumentos étnicos, microtonalidad y producción multipista de audio en tu navegador.
+          </p>
+          <div class="hero-buttons">
+            <button class="btn-primary-warm" onclick="switchView('studio')" data-i18n="hero_cta_studio">Abrir Estudio DAW</button>
+            <button class="btn-secondary-warm" onclick="toggleShortcutsModal(true)" data-i18n="hero_cta_shortcuts">Atajos REAPER (?)</button>
+          </div>
+        </div>
+
+        <div class="hero-presets-card">
+          <h3 data-i18n="quick_jam_title">Plantillas de Sesión Instantánea</h3>
+          <p class="muted-text" data-i18n="quick_jam_desc">Elige un estilo para cargar pistas, BPM, escala y efectos automáticamente:</p>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.6rem;">
+            <button class="btn-primary-warm btn-xs" onclick="openNewStyleModal()">+ Crear Nuevo Estilo Musical</button>
+            <button class="btn-secondary-warm btn-xs" onclick="exportFullCatalogJson()" title="Descargar respaldo JSON">⬇ Respaldar Catálogo</button>
+          </div>
+          <div id="landing-styles-grid" class="styles-mini-grid"></div>
+        </div>
+      </section>
+
+      <section class="catalog-explorer">
+        <div class="section-header-row">
+          <div>
+            <h3 data-i18n="catalog_title">Catálogo de Instrumentos Étnicos y Aborígenes</h3>
+            <p class="muted-text" data-i18n="catalog_subtitle">Haz clic en "Audicionar" para escuchar la nota raíz o "+ Al Estudio" para crear una pista.</p>
+          </div>
+
+        <div class="catalog-filters">
+          <input type="text" id="catalog-search" class="warm-input" placeholder="Buscar Trompe, Quena, Didgeridoo..." oninput="renderCatalog()" />
+          <select id="catalog-category-filter" class="warm-select" onchange="renderCatalog()">
+            <option value="ALL">Todas las categorías</option>
+            <option value="Aborígenes">Aborígenes</option>
+            <option value="Étnicos">Étnicos</option>
+            <option value="Tradicionales">Tradicionales</option>
+          </select>
+            <button class="btn-primary-warm btn-sm" onclick="openNewInstrumentModal()">+ Nuevo Instrumento</button>
+        </div>
+
+      </div>
+      <div id="instruments-grid" class="instruments-grid"></div>
+    </section>
+    <section class="jam-guide-section">
+      <h3 data-i18n="guide_title">Guía Rápida: Jam Room en 3 Pasos</h3>
+      <div class="guide-cards">
+        <div class="guide-card">
+          <span class="step-num">01</span>
+          <h4 data-i18n="guide_step1_title">Configura la Sala y Escala</h4>
+          <p data-i18n="guide_step1_desc">Define el BPM, activa el metrónomo (Tecla C) y selecciona tu escala étnica o microtonal en la barra superior.</p>
+        </div>
+        <div class="guide-card">
+          <span class="step-num">02</span>
+          <h4 data-i18n="guide_step2_title">Graba Audio Multipista</h4>
+          <p data-i18n="guide_step2_desc">Dibuja en el Piano Roll, toca con el teclado del PC, sube pistas o graba tu micrófono estilo Tiny Desk en tiempo real.</p>
+        </div>
+        <div class="guide-card">
+          <span class="step-num">03</span>
+          <h4 data-i18n="guide_step3_title">Mezcla, Masteriza y Exporta</h4>
+          <p data-i18n="guide_step3_desc">Ajusta Pan, Solo/Mute, aplica Auto-Wah, Flanger o Reverb de Convolución con limitador master -0.3 dBFS y descarga tu WAV.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <main id="view-studio" class="view-section">
+    <section class="transport-bar">
+      <div class="transport-controls">
+        <button id="btn-play-pause" class="transport-btn play-btn" onclick="togglePlayPause()" title="Espacio: Play / Pausa">▶ Play</button>
+        <button id="btn-stop" class="transport-btn" onclick="stopTransport()" title="Enter: Detener e ir a 00:00">⏹ Stop</button>
+        <button id="btn-record-midi" class="transport-btn rec-btn" onclick="toggleMidiRecord()" title="Ctrl+R: Grabar Pista Activa">🔴 Rec MIDI</button>
+        <button id="btn-loop" class="transport-btn" onclick="toggleLoop()" title="L: Bucle de 4 compases">🔁 Loop: OFF</button>
+        <button id="btn-metronome" class="transport-btn" onclick="toggleMetronome()" title="C: Metrónomo">⏱ Click: OFF</button>
+      </div>
+
+      <div class="time-display-box">
+        <span class="time-label">POSICIÓN</span>
+        <span id="transport-timecode" class="timecode">00:00.0 | 1.1.1</span>
+      </div>
+
+      <div class="transport-params">
+        <div class="param-item">
+          <label for="bpm-input">BPM</label>
+          <input type="number" id="bpm-input" value="105" min="40" max="240" onchange="updateBpm(this.value)" />
+        </div>
+        <div class="param-item">
+          <label for="snap-select">Grid</label>
+          <select id="snap-select" class="warm-select" onchange="updateGridSnap(this.value)">
+            <option value="0">Libre</option>
+            <option value="1">1/4</option>
+            <option value="0.5">1/8</option>
+            <option value="0.25" selected>1/16</option>
+          </select>
+        </div>
+        <div class="param-item">
+          <label for="swing-input">Swing %</label>
+          <input type="number" id="swing-input" value="0" min="0" max="75" onchange="updateSwing(this.value)" />
+        </div>
+        <div class="param-item">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="precount-check" checked /> Pre-cuenta
+          </label>
+        </div>
+      </div>
+
+      <div class="transport-export">
+     <button class="btn-secondary-warm btn-sm" onclick="exportProjectFileEthno()" title="Descargar proyecto completo (.ethno) para continuar después">💾 Guardar Proyecto</button>
+        <input type="file" id="load-ethno-input" accept=".ethno,.json,.rpp,.mid,.midi,.wav,.mp3,.flac,.ogg,.m4a" multiple style="display:none" onchange="importProjectFileEthno(this.files)" />
+        <button class="btn-secondary-warm btn-sm" onclick="document.getElementById('load-ethno-input').click()" title="Abrir proyecto .ethno, REAPER (.rpp), MIDI (.mid) o Stems de otros DAWs">📂 Abrir Proyecto / DAW</button>
+                <button class="btn-primary-warm btn-sm" onclick="openExportModal()" title="Abrir opciones de exportación Master">⬇ Exportar Master</button>
+                <button class="btn-icon" onclick="toggleShortcutsModal(true)" title="Ver Atajos de Teclado REAPER">⌨</button>
+      </div>
+    </section>
+
+    <section class="studio-context-strip">
+      <div class="strip-group">
+              <div class="strip-group">
+        <label>Estilo Musical:</label>
+        <div style="display:flex; gap:0.35rem; align-items:center;">
+          <button class="btn-secondary-warm btn-xs" onclick="cycleMusicalStyle(-1)" title="Estilo anterior">⬅</button>
+          <select id="studio-style-select" class="warm-select" onchange="applyMusicalStyle(this.value)">
+            <option value="">-- Elegir Estilo (50) --</option>
+          </select>
+          <button class="btn-secondary-warm btn-xs" onclick="cycleMusicalStyle(1)" title="Siguiente estilo">➡</button>
+        </div>
+            </div>
+
+      <div class="strip-group">
+        <label>Escala / Microtonalidad:</label>
+        <select id="scale-select" class="warm-select" onchange="updateScale(this.value)">
+          <option value="Cromática">Cromática (12 notas)</option>
+          <option value="Pentatónica Menor">Pentatónica Menor (Andina)</option>
+          <option value="Pentatónica Mayor">Pentatónica Mayor</option>
+          <option value="Mixolidia">Mixolidia (Funk Étnico)</option>
+          <option value="Dórica">Dórica (Ambient / Dub)</option>
+          <option value="Frigia">Frigia (Trance / Ritual)</option>
+          <option value="Maqam Hijaz">Maqam Hijaz (Árabe / Microtonal)</option>
+          <option value="Raga Bhairav">Raga Bhairav (India)</option>
+          <option value="Pelog">Pelog (Gamelán / Indonesia)</option>
+        </select>
+      </div>
+
+        <div class="strip-group">
+        <label>Afinación Ref. (Hz):</label>
+        <select id="tuning-select" class="warm-select" onchange="updateBaseTuning(this.value)">
+          <option value="963">963 Hz (Solfeggio • Agudo Cristalino / Corona)</option>
+          <option value="492">492 Hz (Brillo Armónico / Campanas y Metal)</option>
+          <option value="444">444 Hz (C5 = 528 Hz • Solfeggio / Corazón)</option>
+          <option value="442">442 Hz (Orquesta Sinfónica / Proyección)</option>
+          <option value="440" selected>440 Hz (Estándar Internacional)</option>
+          <option value="435">435 Hz (Diapasón Histórico Romántico)</option>
+          <option value="432">432 Hz (Orgánica / Verdi / Tiny Desk)</option>
+          <option value="429.62">429.62 Hz (Resonancia Schumann / Tierra)</option>
+          <option value="415">415 Hz (Barroca / Un Semitono Grave)</option>
+          <option value="392">392 Hz (Barroca Francesa / Un Tono Grave)</option>
+          <option value="330">330 Hz (Grave Terroso / Maderas y Vientos)</option>
+          <option value="285">285 Hz (Solfeggio • Sub-Grave Regeneración)</option>
+          <option value="281">281 Hz (Resonancia Profunda / Cántaros y Cuencos)</option>
+          <option value="110">110 Hz (Resonancia Ancestral / Cámaras Megalíticas y Drone)</option>
+        </select>
+      </div>
+
+
+      <div class="strip-group">
+        <button class="btn-secondary-warm btn-xs" onclick="splitItemAtCursor()" title="Tecla S: Dividir clip/notas en cursor">✂ Dividir (S)</button>
+        <button class="btn-secondary-warm btn-xs" onclick="unmuteAllTracks()" title="Alt+M: Activar todas las pistas">🔊 Unmute Todo (Alt+M)</button>
+        <button class="btn-secondary-warm btn-xs" onclick="unsoloAllTracks()" title="Alt+S: Quitar Solo a todas">🎧 Unsolo Todo (Alt+S)</button>
+      </div>
+    </section>
+    <div class="daw-workspace">
+      <aside class="tracks-panel">
+        <div class="panel-header">
+          <h4>🎛 Pistas (TCP)</h4>
+          <button class="btn-primary-warm btn-xs" onclick="addNewTrack()">+ Pista</button>
+        </div>
+
+        <div id="tracks-list" class="tracks-list"></div>
+
+        <div class="mic-recorder-box">
+          <h5>🎤 Toma Acústica / Micrófono</h5>
+          <label class="checkbox-inline small-text">
+            <input type="checkbox" id="mic-monitor-tracks" checked /> Escuchar pista al grabar
+          </label>
+          <div class="mic-btn-row">
+            <button id="btn-mic-rec" class="btn-danger btn-xs" onclick="startMicRecording()">🔴 Grabar Voz/Inst</button>
+            <button id="btn-mic-stop" class="btn-secondary-warm btn-xs" onclick="stopMicRecording()" disabled>⏹ Parar</button>
+          </div>
+          <div id="mic-status-bar" class="mic-status">Micrófono listo</div>
+          <div id="mic-clips-container" class="mic-clips-list"></div>
+                    <hr class="warm-divider" />
+          <h5>📂 Importar Audio del Dispositivo</h5>
+          <p class="small-text muted-text">Formatos: MP3, WAV, OGG, FLAC, M4A, AAC</p>
+          <input type="file" id="local-audio-upload" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac" multiple style="display:none" onchange="importLocalAudioFiles(this.files)" />
+          <button class="btn-secondary-warm btn-xs full-width" onclick="document.getElementById('local-audio-upload').click()">📂 Cargar Pista(s) de Audio</button>
+          <div id="imported-audio-list" class="mic-clips-list"></div>
+
+        </div>
+      </aside>
+
+      <section class="editor-center">
+
+     <div class="editor-tabs">
+       <button class="editor-tab active" data-tab="pianoroll" onclick="switchEditorTab('pianoroll')">🎹 Piano Roll &amp; Secuenciador</button>
+       <button class="editor-tab" data-tab="livepads" onclick="switchEditorTab('livepads')">🎛 Modo Escenario (Live Pads)</button>
+     </div>
+
+
+
+        <div id="tab-pianoroll" class="editor-tab-content active">
+          <div class="pianoroll-toolbar">
+            <div class="octave-controls">
+              <button class="btn-secondary-warm btn-xs" onclick="changeOctave(-1)">⬅ Octava</button>
+              <span id="octave-label" class="mono-badge">Octava Base: C3</span>
+              <button class="btn-secondary-warm btn-xs" onclick="changeOctave(1)">Octava ➡</button>
+            </div>
+            <span class="hint-text">Doble clic: crear nota • Clic derecho/Simple: borrar • Teclado PC (A-L): tocar en vivo</span>
+                        <div style="display:flex; gap:0.4rem;">
+              <button class="btn-primary-warm btn-xs" onclick="generateGrooveForCurrentTracks(true)" title="Generar nueva variación rítmica y melódica">🎲 Nuevo Groove</button>
+              <button id="btn-hum-to-midi" class="btn-primary-warm btn-xs" onclick="toggleHumToMidi()" title="Tararea o silba una melodía para convertirla en notas MIDI cuantizadas a la escala activa">🎤 Tararear → MIDI</button>
+              <button id="btn-ghost-notes" class="btn-secondary-warm btn-xs" onclick="toggleGhostNotes()" title="Ver notas de otras pistas en gris detrás de la pista activa">👻 Fantasma: ON</button>
+              <button class="btn-secondary-warm btn-xs" onclick="humanizeActiveTrack()" title="Aplicar micro-variación orgánica de tiempo y dinámica">🌿 Humanizar</button>
+              <button class="btn-danger btn-xs" onclick="clearActiveTrackNotes()">🗑 Limpiar Pista</button>
+            </div>
+                      <!-- PANEL DE OPCIONES TARAREO / SILBIDO -> MIDI -->
+          <div id="hum-options-bar" style="display:flex; flex-wrap:wrap; align-items:center; gap:0.55rem; padding:0.45rem 0.9rem; background:#191512; border-bottom:1px solid var(--border-warm); font-size:0.76rem;">
+            <strong style="color:var(--amber-primary);">🎤 Opciones Tarareo:</strong>
+
+            <label class="checkbox-inline" title="Cuenta 4 pulsos de metrónomo antes de grabar">
+              <input type="checkbox" id="hum-precount" checked /> Pre-cuenta (4 clics)
+            </label>
+
+            <label class="checkbox-inline" title="Reproduce las demás pistas mientras tarareas">
+              <input type="checkbox" id="hum-play-backing" checked /> Escuchar base
+            </label>
+
+            <select id="hum-rec-mode" class="warm-select" style="padding:0.2rem 0.45rem; font-size:0.75rem;" title="Modo de grabación">
+              <option value="replace" selected>Modo: Reemplazar</option>
+              <option value="overdub">Modo: Sumar (Overdub)</option>
+            </select>
+
+            <select id="hum-octave-shift" class="warm-select" style="padding:0.2rem 0.45rem; font-size:0.75rem;" title="Transponer octava al grabar">
+              <option value="-12">-1 Octava (Bajo)</option>
+              <option value="0" selected>Octava: Original</option>
+              <option value="12">+1 Octava (Quena/Flauta)</option>
+              <option value="24">+2 Octavas (Agudo)</option>
+            </select>
+
+            <select id="hum-sensitivity" class="warm-select" style="padding:0.2rem 0.45rem; font-size:0.75rem;" title="Sensibilidad del micrófono">
+              <option value="0.010">Mic: Alta Sensibilidad</option>
+              <option value="0.018" selected>Mic: Normal</option>
+              <option value="0.035">Mic: Ambiente Ruidoso</option>
+            </select>
+
+            <select id="hum-harmonizer" class="warm-select" style="padding:0.2rem 0.45rem; font-size:0.75rem;" title="Armonizar automáticamente dentro de la escala activa">
+              <option value="none" selected>Armonía: Solo Melodía</option>
+              <option value="third">Armonía: Dúo +3ª (Zampoñas)</option>
+              <option value="fifth">Armonía: +5ª Justa (Ritual)</option>
+            </select>
+
+            <label class="checkbox-inline" title="Filtra micro-notas accidentales de vibrato">
+              <input type="checkbox" id="hum-clean-vibrato" checked /> Limpiar vibrato
+            </label>
+          </div>
+
+          </div>
+
+          <div class="pianoroll-scroll-wrapper">
+            <div id="konva-pianoroll"></div>
+          </div>
+
+          <div class="virtual-keyboard-strip">
+            <div class="adsr-mini-controls">
+              <span>ADSR Activo:</span>
+              <label>A <input type="range" id="adsr-a" min="0.002" max="0.5" step="0.005" value="0.01" oninput="updateTrackADSR()"></label>
+              <label>D <input type="range" id="adsr-d" min="0.05" max="1.0" step="0.01" value="0.3" oninput="updateTrackADSR()"></label>
+              <label>S <input type="range" id="adsr-s" min="0" max="1" step="0.05" value="0.6" oninput="updateTrackADSR()"></label>
+              <label>R <input type="range" id="adsr-r" min="0.05" max="1.5" step="0.05" value="0.3" oninput="updateTrackADSR()"></label>
+            </div>
+            <div id="pc-keys-visual" class="pc-keys-row"></div>
+          </div>
+        </div>
+
+             <div id="tab-livepads" class="editor-tab-content" style="padding: 1rem;">
+       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.8rem;">
+         <div>
+           <h4 style="color:var(--amber-primary);">🎛 Mesa de Interpretación en Vivo (Pads Táctiles)</h4>
+           <p class="muted-text small-text">Toca notas de la escala activa en tiempo real o activa/silencia tus pistas al vuelo.</p>
+         </div>
+         <button class="btn-primary-warm btn-xs" onclick="generateGrooveForCurrentTracks(true)">🎲 Nuevo Groove en Vivo</button>
+       </div>
+       <div id="live-pads-notes-grid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap:0.55rem; margin-bottom:1.1rem;"></div>
+       <h5 style="color:var(--text-muted); margin-bottom:0.5rem;">🎚 Lanzador / Mute Rápido de Pistas</h5>
+       <div id="live-pads-tracks-grid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap:0.55rem;"></div>
+     </div>
+
+      </section>
+
+      <!-- COLUMNA DERECHA: FX RACK & MASTER -->
+      <aside class="fx-rack-panel">
+        <div class="panel-header-row">
+          <h3>🎚 FX Rack &amp; Master</h3>
+          <span class="mono-badge">-0.3 dBFS Limiter</span>
+        </div>
+
+        <!-- MÓDULO 1: REVERB -->
+        <div class="fx-module">
+          <div class="fx-header">
+            <span>🌊 Reverb</span>
+            <span id="fx-reverb-val">0%</span>
+          </div>
+          <select id="fx-reverb-space" class="warm-select full-width" onchange="updateMasterFX()">
+            <option value="Sala" selected>Sala Acústica (Tiny Desk)</option>
+            <option value="EstudioMadera">Estudio de Madera Cálida</option>
+            <option value="Ruka">Ruka Ceremonial (Tierra y Madera)</option>
+            <option value="Templo">Templo de Piedra</option>
+            <option value="TemploAndino">Templo Andino / Chavín</option>
+            <option value="Cueva">Cueva Ancestral</option>
+            <option value="CamaraMegalitica">Cámara Megalítica (110 Hz)</option>
+            <option value="BosqueNativo">Bosque Nativo / Selva</option>
+            <option value="ValleElqui">Valle del Elqui (Cielo Abierto)</option>
+            <option value="Canon">Cañón / Quebrada Andina</option>
+            <option value="DesiertoAtacama">Desierto de Atacama (Seco Amplio)</option>
+            <option value="Catedral">Catedral / Domo Resonante</option>
+          </select>
+
+          <input type="range" id="fx-reverb-mix" min="0" max="85" value="0" oninput="updateMasterFX()" />
+        </div>
+
+        <!-- MÓDULO 2: DELAY -->
+        <div class="fx-module">
+          <div class="fx-header">
+            <span>⏱ Delay</span>
+            <span id="fx-delay-val">0%</span>
+          </div>
+          <select id="fx-delay-div" class="warm-select full-width" onchange="updateMasterFX()">
+            <option value="off" selected>Apagado (Bypass)</option>
+            <option value="1/4">1/4 Negra</option>
+            <option value="1/8">1/8 Corchea</option>
+            <option value="1/8d">1/8 Puntillo (Dub/Funk)</option>
+          </select>
+          <input type="range" id="fx-delay-mix" min="0" max="80" value="0" oninput="updateMasterFX()" />
+        </div>
+
+        <!-- MÓDULO 3: AUTO-WAH -->
+        <div class="fx-module">
+          <div class="fx-header">
+            <span>🎛 Auto-Wah</span>
+            <span id="fx-autowah-val">0%</span>
+          </div>
+          <span class="small-label">Resonancia / Sensibilidad</span>
+          <input type="range" id="fx-autowah-q" min="0" max="15" step="1" value="0" oninput="updateMasterFX()" />
+        </div>
+
+        <!-- MÓDULO 4: FLANGER -->
+        <div class="fx-module">
+          <div class="fx-header">
+            <span>🌀 Flanger</span>
+            <span id="fx-flanger-val">0%</span>
+          </div>
+          <span class="small-label">Profundidad Modulación</span>
+          <input type="range" id="fx-flanger-depth" min="0" max="100" step="5" value="0" oninput="updateMasterFX()" />
+        </div>
+
+        <!-- MÓDULO 5: ECO ESPACIAL MASTER -->
+        <div class="fx-module">
+          <div class="fx-header">
+            <span>🏔 Eco Espacial</span>
+            <span id="fx-echo-val">0%</span>
+          </div>
+          <input type="range" id="fx-echo-mix" min="0" max="85" value="0" oninput="updateMasterFX()" />
+        </div>
+
+                <!-- MÓDULO 6: TAPE WARMTH (SATURACIÓN DE CINTA ANALÓGICA) -->
+        <div class="fx-module">
+          <div class="fx-header">
+            <span>📼 Tape Warmth</span>
+            <span id="fx-tape-val">0%</span>
+          </div>
+          <span class="small-label">Calidez Valvular / Cinta</span>
+          <input type="range" id="fx-tape-drive" min="0" max="100" step="5" value="0" oninput="updateMasterFX()" />
+        </div>
+
+        <!-- MÓDULO 7: SHIMMER REVERB (COLA CELESTIAL +1 OCTAVA) -->
+        <div class="fx-module">
+          <div class="fx-header">
+            <span>✨ Shimmer +1 Oct</span>
+            <span id="fx-shimmer-val">0%</span>
+          </div>
+          <span class="small-label">Atmósfera Etérea Armónica</span>
+          <input type="range" id="fx-shimmer-mix" min="0" max="85" step="5" value="0" oninput="updateMasterFX()" />
+        </div>
+
+        <!-- MÓDULO 6: MASTER BUS OUTPUT -->
+        <div class="fx-module master-bus-box">
+          <div class="fx-header">
+            <span>🔊 Master Bus Output</span>
+            <span id="master-vol-val">90%</span>
+          </div>
+          <input type="range" id="master-volume" min="0" max="100" value="90" oninput="updateMasterFX()" />
+       <canvas id="master-spectrum-canvas" width="240" height="54" style="width:100%; height:54px; background:#0d0b0a; border:1px solid var(--border-warm); border-radius:6px; display:block;"></canvas>
+        </div>
+      </aside>
+
+    </div>
+  </main>
+
+  <div id="shortcuts-modal" class="modal-backdrop hidden" onclick="if(event.target===this) toggleShortcutsModal(false)">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>⌨ Mapa de Atajos REAPER-Core</h3>
+        <button class="btn-icon" onclick="toggleShortcutsModal(false)">✕</button>
+      </div>
+      <table class="shortcuts-table">
+        <thead>
+          <tr><th>Atajo</th><th>Acción</th><th>Contexto</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><kbd>Espacio</kbd></td><td>Play / Pausa</td><td>Global en Estudio</td></tr>
+          <tr><td><kbd>Enter</kbd></td><td>Stop y volver a 00:00</td><td>Global en Estudio</td></tr>
+          <tr><td><kbd>S</kbd></td><td>Dividir / Cortar clip o video en cursor</td><td>Pistas y Video</td></tr>
+          <tr><td><kbd>M</kbd></td><td>Silenciar (Mute) pista seleccionada</td><td>Pista Activa</td></tr>
+          <tr><td><kbd>Alt + M</kbd></td><td>Quitar silencio a todas las pistas</td><td>Mezclador</td></tr>
+          <tr><td><kbd>Alt + S</kbd></td><td>Quitar Solo a todas las pistas</td><td>Mezclador</td></tr>
+          <tr><td><kbd>L</kbd></td><td>Activar / Desactivar Bucle (Loop)</td><td>Transporte</td></tr>
+          <tr><td><kbd>C</kbd></td><td>Activar / Desactivar Metrónomo (Click)</td><td>Transporte</td></tr>
+          <tr><td><kbd>A - L</kbd></td><td>Tocar notas musicales en vivo</td><td>Teclado QWERTY</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  
+  <!-- MODAL 1: SAMPLER Y AFINADOR POR INSTRUMENTO -->
+  <!-- MODAL 1: SAMPLER, AFINADOR Y EDICIÓN POR INSTRUMENTO -->
+  <div id="sampler-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeSamplerModal()">
+    <div class="modal-box" style="max-width: 700px; max-height: 90vh; overflow-y: auto;">
+      <div class="modal-header">
+        <h3 id="sampler-modal-title">🎙 Samples &amp; Afinador</h3>
+        <button class="btn-icon" onclick="closeSamplerModal()">✕</button>
+      </div>
+
+      <!-- Edición de nombre y eliminación de instrumento -->
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; margin-bottom:0.8rem; background:var(--bg-deep); padding:0.65rem; border-radius:8px; border:1px solid var(--border-warm);">
+        <label class="small-label" style="width:100%;">Nombre del Instrumento:</label>
+        <input type="text" id="edit-sampler-inst-name" class="warm-input" style="flex:1; min-width:180px;" placeholder="Nombre del instrumento" />
+        <button class="btn-danger btn-xs" onclick="deleteCurrentSamplerInstrument()" title="Eliminar este instrumento del catálogo">🗑 Eliminar Instrumento</button>
+      </div>
+
+      <p class="muted-text" id="sampler-modal-subtitle">
+        Graba en vivo o sube notas. El afinador detecta los Hz y la nota, y puedes corregir cada nota manualmente si lo deseas.
+      </p>
+
+      <div style="margin: 0.85rem 0; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+        <button id="btn-sampler-mic-rec" class="btn-danger btn-sm" onclick="toggleSamplerLiveRecording()">🔴 Grabar Nota(s) en Vivo</button>
+        <input type="file" id="instrument-sample-files" accept="audio/*,.wav,.mp3,.ogg,.flac,.m4a" multiple style="display:none" onchange="handleInstrumentSamplesUpload(this.files)" />
+        <button class="btn-secondary-warm btn-sm" onclick="document.getElementById('instrument-sample-files').click()">📂 Subir Audio (.wav/.mp3)</button>
+        <button class="btn-secondary-warm btn-xs" onclick="clearInstrumentSamples()">🧹 Limpiar Notas</button>
+      </div>
+
+      <div id="tuner-live-readout" style="background: var(--bg-deep); border: 1px solid var(--border-warm); border-radius: 8px; padding: 0.7rem; margin-bottom: 0.85rem; font-family: var(--font-mono); font-size: 0.82rem; color: var(--amber-primary);">
+        Afinador listo: Graba o sube notas para mapearlas.
+      </div>
+
+      <div id="sampler-notes-list" class="freesound-results" style="max-height: 230px; margin-bottom: 1rem;"></div>
+
+      <!-- Botón Guardar Cambios (Nube + Dispositivo) -->
+      <div style="display:flex; justify-content:flex-end; gap:0.6rem; border-top:1px solid var(--border-warm); padding-top:0.8rem;">
+        <button class="btn-secondary-warm" onclick="closeSamplerModal()">Cancelar</button>
+        <button class="btn-primary-warm" onclick="saveSamplerAndInstrumentChanges()">💾 Guardar Cambios</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- MODAL 2: CREAR NUEVO INSTRUMENTO ARTESANAL / ÉTNICO -->
+  <div id="new-inst-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeNewInstrumentModal()">
+    <div class="modal-box" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3>🪕 Crear Nuevo Instrumento en Catálogo</h3>
+        <button class="btn-icon" onclick="closeNewInstrumentModal()">✕</button>
+      </div>
+      <div class="form-stack">
+        <input type="text" id="custom-inst-name" class="warm-input" placeholder="Nombre del instrumento (ej: Quena de Bambú, Tarka, Tarkada)" />
+        <div class="form-row-2">
+          <select id="custom-inst-cat" class="warm-select">
+            <option value="Aborígenes">Aborígenes</option>
+            <option value="Étnicos" selected>Étnicos</option>
+            <option value="Tradicionales">Tradicionales</option>
+          </select>
+          <select id="custom-inst-timbre" class="warm-select">
+            <option value="flute_breath">Timbre Base: Viento / Flauta</option>
+            <option value="pluck_warm">Timbre Base: Cuerda Pulsada</option>
+            <option value="drum_deep">Timbre Base: Percusión Grave</option>
+            <option value="drum_slap">Timbre Base: Percusión Aguda</option>
+            <option value="jawharp">Timbre Base: Metálico / Armónico</option>
+            <option value="horn_drone">Timbre Base: Drone / Trompa</option>
+          </select>
+        </div>
+        <div class="form-row-2">
+          <input type="text" id="custom-inst-origin" class="warm-input" placeholder="Origen cultural (ej: Valle de Elqui, Chile)" />
+          <input type="text" id="custom-inst-root" class="warm-input" placeholder="Nota raíz (ej: D4, G3, C3)" value="C4" />
+        </div>
+        <input type="text" id="custom-inst-desc" class="warm-input" placeholder="Descripción corta del sonido o construcción..." />
+        <button class="btn-primary-warm" onclick="createCustomInstrument()">+ Guardar Instrumento y Abrir Afinador</button>
+      </div>
+    </div>
+  </div>
+
+    <!-- MODAL DE EXPORTACIÓN PROFESIONAL (8 FORMATOS ORDENADOS POR FIDELIDAD) -->
+  <div id="export-master-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeExportModal()">
+    <div class="modal-box" style="max-width: 640px; max-height: 90vh; overflow-y: auto;">
+      <div class="modal-header">
+        <h3>🎛 Exportar Master de Estudio (Render Offline)</h3>
+        <button class="btn-icon" onclick="closeExportModal()">✕</button>
+      </div>
+      <p class="muted-text" style="margin-bottom: 0.9rem;">
+        Motor <code>OfflineAudioContext</code> con Reverb, Delay, Tomas de Micrófono, Audios Importados y Limitador Brickwall a <strong>-0.3 dBFS</strong>. Selecciona el formato (ordenado de mayor a menor fidelidad):
+      </p>
+
+      <div class="form-stack" style="gap: 0.5rem;">
+        <button class="style-preset-btn" onclick="executeProfessionalExport('wav24_48')" style="display:flex; justify-content:space-between; align-items:center;">
+          <div><strong>1. WAV Sin Compresión (Calidad Master de Estudio)</strong><span>PCM 24-bit / 48 kHz (Estéreo) • Máxima resolución dinámica</span></div>
+          <span class="inst-badge">MASTER</span>
+        </button>
+
+        <button class="style-preset-btn" onclick="executeProfessionalExport('wav16_44')" style="display:flex; justify-content:space-between; align-items:center;">
+          <div><strong>2. WAV Estándar (Calidad CD)</strong><span>PCM 16-bit / 44.1 kHz (Estéreo) • Estándar universal sin pérdida</span></div>
+          <span class="inst-badge">CD</span>
+        </button>
+
+        <button class="style-preset-btn" onclick="executeProfessionalExport('flac24_44')" style="display:flex; justify-content:space-between; align-items:center;">
+          <div><strong>3. FLAC (Audio Sin Pérdida Comprimido)</strong><span>Lossless 24-bit / 44.1 kHz • 100% fidelidad en mitad de tamaño</span></div>
+          <span class="inst-badge">LOSSLESS</span>
+        </button>
+
+        <button class="style-preset-btn" onclick="executeProfessionalExport('ogg_320')" style="display:flex; justify-content:space-between; align-items:center;">
+          <div><strong>4. OGG Vorbis (Alta Fidelidad Web)</strong><span>320 kbps / 44.1 kHz • Ideal para streaming web y videojuegos</span></div>
+          <span class="inst-badge">WEB HQ</span>
+        </button>
+
+        <button class="style-preset-btn" onclick="executeProfessionalExport('mp3_320')" style="display:flex; justify-content:space-between; align-items:center;">
+          <div><strong>5. MP3 Alta Calidad (Estándar Profesional)</strong><span>320 kbps / 44.1 kHz • Máxima calidad comprimida compatible</span></div>
+          <span class="inst-badge">PRO MP3</span>
+        </button>
+
+        <button class="style-preset-btn" onclick="executeProfessionalExport('mp3_192')" style="display:flex; justify-content:space-between; align-items:center;">
+          <div><strong>6. MP3 Calidad Media (Para compartir/streaming)</strong><span>192 kbps / 44.1 kHz • Balance óptimo peso/sonido</span></div>
+          <span class="inst-badge">SHARE</span>
+        </button>
+
+        <button class="style-preset-btn" onclick="executeProfessionalExport('mp3_128')" style="display:flex; justify-content:space-between; align-items:center;">
+          <div><strong>7. MP3 Ligero (Maqueta rápida / móviles)</strong><span>128 kbps / 44.1 kHz • Descarga instantánea en datos móviles</span></div>
+          <span class="inst-badge">DEMO</span>
+        </button>
+
+        <button class="style-preset-btn" onclick="executeProfessionalExport('midi')" style="display:flex; justify-content:space-between; align-items:center; border-color: var(--sage-green);">
+          <div><strong style="color: var(--sage-green);">8. Archivo MIDI (.mid)</strong><span>Exportación de pistas de notas puras (Ableton, FL Studio, Logic, REAPER)</span></div>
+          <span class="inst-badge" style="background: var(--sage-green); color:#fff;">MIDI</span>
+        </button>
+      </div>
+
+      <div id="export-progress-status" class="feedback-msg" style="margin-top: 0.85rem; font-family: var(--font-mono);"></div>
+    </div>
+  </div>
+
+    <!-- MODAL: CREAR NUEVO ESTILO MUSICAL (DESDE INICIO / TINY DESK) -->
+  <div id="new-style-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeNewStyleModal()">
+    <div class="modal-box" style="max-width: 540px;">
+      <div class="modal-header">
+        <h3>🎼 Crear Nuevo Estilo Musical</h3>
+        <button class="btn-icon" onclick="closeNewStyleModal()">✕</button>
+      </div>
+      <p class="muted-text" style="margin-bottom: 0.9rem;">
+        Define el nombre, BPM, escala, compás e instrumentos base. Se agregará al instante a las plantillas de Inicio y al Estudio DAW.
+      </p>
+      <div class="form-stack">
+        <input type="text" id="new-style-name" class="warm-input" placeholder="Nombre del estilo (ej: Cueca Cósmica Elqui, Dub Mapuche)" />
+        <div class="form-row-2">
+          <div>
+            <label class="small-label">BPM Base:</label>
+            <input type="number" id="new-style-bpm" class="warm-input full-width" value="105" min="40" max="240" />
+          </div>
+          <div>
+            <label class="small-label">Compás:</label>
+            <select id="new-style-compas" class="warm-select full-width">
+              <option value="4/4" selected>4/4 (Binario)</option>
+              <option value="6/8">6/8 (Cueca / Landó / Ternario)</option>
+              <option value="3/4">3/4 (Vals / Folclore)</option>
+              <option value="7/8">7/8 (Oriental / Asimétrico)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="small-label">Escala de Cuantización:</label>
+          <select id="new-style-scale" class="warm-select full-width">
+            <option value="Pentatónica Menor">Pentatónica Menor (Andina)</option>
+            <option value="Pentatónica Mayor">Pentatónica Mayor</option>
+            <option value="Mixolidia">Mixolidia (Funk Étnico)</option>
+            <option value="Dórica">Dórica (Ambient / Dub)</option>
+            <option value="Frigia">Frigia (Trance / Ritual)</option>
+            <option value="Maqam Hijaz">Maqam Hijaz (Árabe / Microtonal)</option>
+            <option value="Raga Bhairav">Raga Bhairav (India)</option>
+            <option value="Pelog">Pelog (Gamelán / Indonesia)</option>
+            <option value="Cromática">Cromática (12 notas)</option>
+          </select>
+        </div>
+        <div>
+          <label class="small-label">Instrumentos de la plantilla (separados por coma):</label>
+          <input type="text" id="new-style-tracks" class="warm-input full-width" placeholder="Ej: Quena, Charango, Bombo Legüero, Contrabajo Pizzicato" />
+        </div>
+        <button class="btn-primary-warm" onclick="createNewMusicalStyle()">+ Guardar Estilo y Cargar en Estudio</button>
+      </div>
+    </div>
+  </div>
+
+<div id="auth-gate-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeAuthModal()" style="z-index: 9999; background: rgba(14, 11, 9, 0.92);">
+    <div class="modal-box" style="max-width: 430px;">
+      <div class="modal-header" style="flex-direction: column; align-items: flex-start; gap: 0.4rem;">
+       <div style="display:flex; justify-content:space-between; align-items:center; width:100%;">
+  <span class="brand-badge">DESBLOQUEO PRO</span>
+  <button class="btn-icon" onclick="closeAuthModal()">✕</button>
+</div>
+<img src="logo-ethnoreaper.jpg" alt="EthnoReaper Studio" style="width:100%; height:100px; object-fit:contain; border-radius:8px; background:#14110f;" />
+<h3>EthnoReaper <span class="accent-warm">Studio</span></h3>
+
+      </div>
+      <p class="muted-text" style="margin-bottom: 1rem;">
+        Ingresa con tu correo electrónico autorizado (máximo <strong>2 dispositivos</strong> por cuenta).
+      </p>
+      <div class="form-stack">
+        <input type="email" id="login-email-input" class="warm-input" placeholder="Tu correo electrónico" oninput="toggleAdminPassField(this.value)" />
+        <input type="password" id="login-pass-input" class="warm-input hidden" placeholder="Clave de Administrador" />
+        <button id="btn-login-submit" class="btn-primary-warm full-width" onclick="submitAuthLogin()">Ingresar al Estudio</button>
+        <div id="login-feedback-msg" class="feedback-msg"></div>
+      </div>
+    </div>
+  </div>
+
+    <div id="admin-users-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeAdminUsersModal()">
+    <div class="modal-box" style="max-width: 560px;">
+      <div class="modal-header">
+        <h3>🔐 Control de Acceso y Usuarios (Admin)</h3>
+        <button class="btn-icon" onclick="closeAdminUsersModal()">✕</button>
+      </div>
+      <p class="muted-text" style="margin-bottom: 0.8rem;">
+        Libera correos electrónicos. Cada usuario podrá usar <strong>EthnoReaper Studio</strong> hasta en <strong>2 dispositivos</strong>.
+      </p>
+      <div style="display:flex; gap:0.5rem; margin-bottom:0.85rem;">
+        <input type="email" id="admin-new-user-email" class="warm-input" style="flex:1;" placeholder="correo.musico@gmail.com" />
+        <button class="btn-primary-warm" onclick="adminAddUser()">+ Liberar Correo</button>
+      </div>
+      <div id="admin-users-list" class="freesound-results" style="max-height: 280px;"></div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
