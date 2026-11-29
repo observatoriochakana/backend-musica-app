@@ -380,9 +380,14 @@ function initAudioEngine() {
   startVuMeterLoop();
 }
 
+const impulseCacheMap = new Map();
+
 function createImpulseResponse(durationSec, decayRate) {
+  const key = `${audioCtx.sampleRate}_${durationSec}_${decayRate}`;
+  if (impulseCacheMap.has(key)) return impulseCacheMap.get(key);
+
   const rate = audioCtx.sampleRate;
-  const length = rate * durationSec;
+  const length = Math.floor(rate * durationSec);
   const impulse = audioCtx.createBuffer(2, length, rate);
   for (let ch = 0; ch < 2; ch++) {
     const data = impulse.getChannelData(ch);
@@ -390,6 +395,11 @@ function createImpulseResponse(durationSec, decayRate) {
       data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decayRate);
     }
   }
+  if (impulseCacheMap.size >= 8) {
+    const firstKey = impulseCacheMap.keys().next().value;
+    impulseCacheMap.delete(firstKey);
+  }
+  impulseCacheMap.set(key, impulse);
   return impulse;
 }
 
@@ -419,7 +429,7 @@ function updateMasterFX() {
     "Catedral": [4.8, 1.3]
   };
   const [dur, dec] = spaceParams[revSpace] || [1.5, 2.5];
-  convolverNode.buffer = createImpulseResponse(dur, dec);
+    convolverNode.buffer = createImpulseResponse(dur, dec);
 
   // 2. Delay
   const delDiv = document.getElementById("fx-delay-div")?.value || "off";
@@ -484,9 +494,12 @@ function startVuMeterLoop() {
   const dataArray = new Uint8Array(masterAnalyser.frequencyBinCount);
   const canvas = document.getElementById("master-spectrum-canvas");
   const ctx2d = canvas ? canvas.getContext("2d") : null;
+  let lastDraw = 0;
 
-  function tick() {
-    if (masterAnalyser && ctx2d && canvas) {
+  function tick(now) {
+    const studioVisible = document.getElementById("view-studio")?.classList.contains("active");
+    if (masterAnalyser && ctx2d && canvas && studioVisible && (now - lastDraw >= 33)) {
+      lastDraw = now;
       masterAnalyser.getByteFrequencyData(dataArray);
       const w = canvas.width;
       const h = canvas.height;
@@ -503,7 +516,6 @@ function startVuMeterLoop() {
         const avg = sum / step;
         const barH = Math.max(2, (avg / 255) * (h - 6));
 
-        // Degradado orgánico: Verde salvia en graves, Ámbar en medios, Terracota en picos
         if (avg > 210) ctx2d.fillStyle = "#d94e4e";
         else if (i < 8) ctx2d.fillStyle = "#589a70";
         else ctx2d.fillStyle = "#e88d38";
@@ -513,8 +525,9 @@ function startVuMeterLoop() {
     }
     requestAnimationFrame(tick);
   }
-  tick();
+  requestAnimationFrame(tick);
 }
+
 
 
 // 6. CONVERSIÓN MIDI A FRECUENCIA CON MICROTONALIDAD Y AFINACIÓN LA4
@@ -790,7 +803,8 @@ function triggerInstrumentVoice(ctx, destNode, instrument, midiNote, startTime, 
     filter.connect(envGain);
     osc.start(startTime);
     osc.stop(endRelease + 0.05);
-   } else if (timbre === "pluck_warm" || timbre === "pluck_bright" || timbre === "bass_upright") {
+  } else if (timbre === "pluck_warm" || timbre === "pluck_bright" || timbre === "bass_upright") {
+    
     // SÍNTESIS FÍSICA KARPLUS-STRONG REAL (CUERDA PULSADA ORGÁNICA)
     const sr = ctx.sampleRate;
     const totalLen = Math.floor(sr * (Math.max(durationSec, 0.25) + adsr.release));
@@ -848,15 +862,16 @@ function triggerInstrumentVoice(ctx, destNode, instrument, midiNote, startTime, 
 
 }
 
-function auditionInstrument(instId) {
-initAudioEngine();
-const inst = state.catalog.instrumentos.find(i => i.id === instId);
-if (!inst) return;
-const midi = noteNameToMidi(inst.nota_raiz || "C4");
-triggerInstrumentVoice(audioCtx, autoWahFilter, inst, midi, audioCtx.currentTime, 0.55, 0.85, 0);
-showToast(`🔊 Audicionando: ${inst.nombre} (${inst.nota_raiz})`);
-
+async function auditionInstrument(instId) {
+  initAudioEngine();
+  const inst = state.catalog.instrumentos.find(i => i.id === instId);
+  if (!inst) return;
+  await ensureInstrumentSamplesDecoded(inst);
+  const midi = noteNameToMidi(inst.nota_raiz || "C4");
+  triggerInstrumentVoice(audioCtx, autoWahFilter, inst, midi, audioCtx.currentTime, 0.55, 0.85, 0);
+  showToast(`🔊 Audicionando: ${inst.nombre} (${inst.nota_raiz})`);
 }
+
 // 8. TRANSPORTE, METRÓNOMO Y SECUENCIADOR MULTIPISTA
 function togglePlayPause() {
   initAudioEngine();
@@ -884,7 +899,7 @@ function stopTransport() {
   document.getElementById("btn-play-pause").classList.remove("active-play");
   document.getElementById("btn-record-midi").classList.remove("active-rec");
   updateTimecodeUI();
-  renderPianoRoll();
+  updatePianoRollCursor();
 }
 
 function toggleLoop() {
@@ -954,7 +969,7 @@ triggerInstrumentVoice(audioCtx, trackDest, inst, n.midi, audioCtx.currentTime, 
     });
 
     updateTimecodeUI();
-    renderPianoRoll();
+    updatePianoRollCursor()
 
     state.currentStep++;
     if (state.currentStep >= state.totalSteps) {
@@ -981,8 +996,11 @@ function updateTimecodeUI() {
 // 9. PISTAS (TCP) Y PIANO ROLL CON KONVA.JS
 function addNewTrack(instrumentId = null) {
   const inst = instrumentId
+    
     ? state.catalog.instrumentos.find(i => i.id === instrumentId)
     : state.catalog.instrumentos[state.tracks.length % state.catalog.instrumentos.length];
+
+  if (inst) ensureInstrumentSamplesDecoded(inst);
 
   const newTrack = {
     id: Date.now() + Math.floor(Math.random() * 999),
@@ -1364,117 +1382,117 @@ function changeOctave(delta) {
 }
 
 let konvaStage = null;
+let konvaGridLayer = null;
+let konvaCursorLayer = null;
+let konvaCursorLine = null;
+
+function updatePianoRollCursor() {
+  if (!konvaCursorLine || !konvaCursorLayer) return;
+  const leftMargin = 54;
+  const cellW = 22;
+  konvaCursorLine.points([leftMargin + state.currentStep * cellW, 0, leftMargin + state.currentStep * cellW, 14 * 24]);
+  konvaCursorLayer.batchDraw();
+}
+
 function renderPianoRoll() {
   const container = document.getElementById("konva-pianoroll");
   if (!container || typeof Konva === "undefined") return;
 
-const activeTrack = state.tracks.find(t => t.id === state.activeTrackId);
-const rows = 14; // 14 notas visibles desde baseOctave
-const cols = state.totalSteps;
-const cellW = 22;
-const cellH = 24;
-const leftMargin = 54;
-const width = leftMargin + cols * cellW;
-const height = rows * cellH;
-if (!konvaStage) {
-konvaStage = new Konva.Stage({ container: "konva-pianoroll", width, height });
-} else {
-konvaStage.width(width);
-konvaStage.height(height);
-konvaStage.destroyChildren();
-}
-const layer = new Konva.Layer();
-const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-const baseMidi = (state.baseOctave + 1) * 12;
-const scaleObj = SCALES_MAP[state.scale] || SCALES_MAP["Cromática"];
-for (let r = 0; r < rows; r++) {
-const midi = baseMidi + (rows - 1 - r);
-const semitone = midi % 12;
-const oct = Math.floor(midi / 12) - 1;
-const label = `${noteNames[semitone]}${oct}`;
+  const activeTrack = state.tracks.find(t => t.id === state.activeTrackId);
+  const rows = 14;
+  const cols = state.totalSteps;
+  const cellW = 22;
+  const cellH = 24;
+  const leftMargin = 54;
+  const width = leftMargin + cols * cellW;
+  const height = rows * cellH;
 
-const inScale = scaleObj.intervals.has(semitone);
-const y = r * cellH;
-// Tecla izquierda
-const keyRect = new Konva.Rect({
-x: 0, y, width: leftMargin, height: cellH,
-fill: inScale ? "#26201c" : "#161210",
-stroke: "#3f342c", strokeWidth: 1
-});
-const keyText = new Konva.Text({
-x: 6, y: y + 6, text: label, fontSize: 11,
-fontFamily: "JetBrains Mono",
-fill: inScale ? "#e88d38" : "#6c5f55"
-});
-layer.add(keyRect, keyText);
-// Celdas de tiempo
-for (let c = 0; c < cols; c++) {
-const x = leftMargin + c * cellW;
-const isBeat = c % 4 === 0;
-const cell = new Konva.Rect({
-x, y, width: cellW, height: cellH,
-fill: inScale ? (isBeat ? "#1f1a16" : "#181411") : "#120f0d",
-stroke: isBeat ? "#4a3d33" : "#2a221c",
-strokeWidth: 1
-});
-cell.on("dblclick dbltap", () => {
-if (!activeTrack) return;
-initAudioEngine();
-activeTrack.notes.push({ midi, step: c, len: 2 });
-const inst = state.catalog.instrumentos.find(i => i.id === activeTrack.instrumentId) || state.catalog.instrumentos;
-triggerInstrumentVoice(audioCtx, autoWahFilter, inst, midi, audioCtx.currentTime, 0.25, activeTrack.volume, activeTrack.pan, activeTrack.fx?.autotune || 0);
-renderPianoRoll();
-});
-layer.add(cell);
-}
+  if (!konvaStage) {
+    konvaStage = new Konva.Stage({ container: "konva-pianoroll", width, height });
+    konvaGridLayer = new Konva.Layer();
+    konvaCursorLayer = new Konva.Layer({ listening: false });
+    konvaCursorLine = new Konva.Line({ points: [leftMargin, 0, leftMargin, height], stroke: "#589a70", strokeWidth: 2 });
+    konvaCursorLayer.add(konvaCursorLine);
+    konvaStage.add(konvaGridLayer, konvaCursorLayer);
+  } else {
+    konvaStage.width(width);
+    konvaStage.height(height);
+    konvaGridLayer.destroyChildren();
+  }
 
-    // Notas Fantasma (Ghost Notes) de las demás pistas en gris translúcido
+  const noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  const baseMidi = (state.baseOctave + 1) * 12;
+  const scaleObj = SCALES_MAP[state.scale] || SCALES_MAP["Cromática"];
+
+  for (let r = 0; r < rows; r++) {
+    const midi = baseMidi + (rows - 1 - r);
+    const semitone = midi % 12;
+    const oct = Math.floor(midi / 12) - 1;
+    const label = `${noteNames[semitone]}${oct}`;
+    const inScale = scaleObj.intervals.has(semitone);
+    const y = r * cellH;
+
+    konvaGridLayer.add(
+      new Konva.Rect({ x: 0, y, width: leftMargin, height: cellH, fill: inScale ? "#26201c" : "#161210", stroke: "#3f342c", strokeWidth: 1 }),
+      new Konva.Text({ x: 6, y: y + 6, text: label, fontSize: 11, fontFamily: "JetBrains Mono", fill: inScale ? "#e88d38" : "#6c5f55" })
+    );
+
+    for (let c = 0; c < cols; c++) {
+      const x = leftMargin + c * cellW;
+      const isBeat = c % 4 === 0;
+      const cell = new Konva.Rect({
+        x, y, width: cellW, height: cellH,
+        fill: inScale ? (isBeat ? "#1f1a16" : "#181411") : "#120f0d",
+        stroke: isBeat ? "#4a3d33" : "#2a221c",
+        strokeWidth: 1
+      });
+      cell.on("dblclick dbltap", () => {
+        if (!activeTrack) return;
+        initAudioEngine();
+        activeTrack.notes.push({ midi, step: c, len: 2 });
+        const inst = state.catalog.instrumentos.find(i => i.id === activeTrack.instrumentId) || state.catalog.instrumentos;
+        triggerInstrumentVoice(audioCtx, autoWahFilter, inst, midi, audioCtx.currentTime, 0.25, activeTrack.volume, activeTrack.pan, activeTrack.fx?.autotune || 0);
+        renderPianoRoll();
+      });
+      konvaGridLayer.add(cell);
+    }
+
     if (state.showGhostNotes) {
       state.tracks.forEach(otherTrack => {
         if (otherTrack.id === state.activeTrackId || otherTrack.muted) return;
         otherTrack.notes.filter(n => n.midi === midi).forEach(ghostObj => {
-          const gx = leftMargin + ghostObj.step * cellW;
-          const gw = (ghostObj.len || 1) * cellW;
-          const gRect = new Konva.Rect({
-            x: gx + 1, y: y + 4, width: gw - 2, height: cellH - 8,
-            fill: "rgba(184, 171, 160, 0.22)",
-            stroke: "rgba(184, 171, 160, 0.35)",
-            strokeWidth: 1,
-            cornerRadius: 3
-          });
-          layer.add(gRect);
+          konvaGridLayer.add(new Konva.Rect({
+            x: leftMargin + ghostObj.step * cellW + 1, y: y + 4,
+            width: (ghostObj.len || 1) * cellW - 2, height: cellH - 8,
+            fill: "rgba(184, 171, 160, 0.22)", stroke: "rgba(184, 171, 160, 0.35)",
+            strokeWidth: 1, cornerRadius: 3
+          }));
         });
       });
     }
 
-// Notas dibujadas en esta fila
-if (activeTrack) {
-activeTrack.notes.filter(n => n.midi === midi).forEach((noteObj, idx) => {
-const nx = leftMargin + noteObj.step * cellW;
-const nw = (noteObj.len || 1) * cellW;
-const nRect = new Konva.Rect({
-x: nx + 1, y: y + 2, width: nw - 2, height: cellH - 4,
-fill: "#e88d38", cornerRadius: 4
-});
-nRect.on("click tap contextmenu", (e) => {
-e.evt.preventDefault();
-const realIdx = activeTrack.notes.indexOf(noteObj);
-if (realIdx > -1) activeTrack.notes.splice(realIdx, 1);
-renderPianoRoll();
-});
-layer.add(nRect);
-});
+    if (activeTrack) {
+      activeTrack.notes.filter(n => n.midi === midi).forEach(noteObj => {
+        const nRect = new Konva.Rect({
+          x: leftMargin + noteObj.step * cellW + 1, y: y + 2,
+          width: (noteObj.len || 1) * cellW - 2, height: cellH - 4,
+          fill: "#e88d38", cornerRadius: 4
+        });
+        nRect.on("click tap contextmenu", (e) => {
+          e.evt.preventDefault();
+          const realIdx = activeTrack.notes.indexOf(noteObj);
+          if (realIdx > -1) activeTrack.notes.splice(realIdx, 1);
+          renderPianoRoll();
+        });
+        konvaGridLayer.add(nRect);
+      });
+    }
+  }
+
+  konvaGridLayer.batchDraw();
+  updatePianoRollCursor();
 }
-}
-// Cursor de reproducción
-const cursorX = leftMargin + state.currentStep * cellW;
-const cursorLine = new Konva.Line({
-points: [cursorX, 0, cursorX, height],
-stroke: "#589a70", strokeWidth: 2
-});
-layer.add(cursorLine);
-konvaStage.add(layer);
-}
+
 // 10. TECLADO PC EN VIVO (A-L) & ATAJOS REAPER
 const PC_KEY_MAP = [
   { key: "a", offset: 0, label: "C" },
@@ -2258,6 +2276,7 @@ function triggerBlobDownload(blob, filename) {
   a.href = URL.createObjectURL(blob);
   a.download = filename;
   a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
 async function executeProfessionalExport(formatKey) {
@@ -3717,25 +3736,25 @@ function clearInstrumentSamples() {
   document.getElementById("tuner-live-readout").textContent = "Muestras eliminadas. Restaurada síntesis física.";
 }
 
-async function rehydrateAllCustomSamples() {
-  const decodeCtx = new OfflineAudioContext(1, 1, 44100);
-  for (const inst of state.catalog.instrumentos) {
-    if (Array.isArray(inst.customSamples) && inst.customSamples.length > 0) {
-      inst._decodedBuffers = [];
-      for (const s of inst.customSamples) {
-        try {
-          const res = await fetch(s.dataUrl);
-          const arrBuf = await res.arrayBuffer();
-          const decBuf = await decodeCtx.decodeAudioData(arrBuf);
-          normalizeBufferToTargetRms(decBuf, 0.22);
-          inst._decodedBuffers.push(decBuf);
-        } catch (e) {
-          inst._decodedBuffers.push(null);
-        }
-      }
+async function ensureInstrumentSamplesDecoded(inst) {
+  if (!inst || !Array.isArray(inst.customSamples) || inst.customSamples.length === 0) return;
+  if (Array.isArray(inst._decodedBuffers) && inst._decodedBuffers.length === inst.customSamples.length) return;
+
+  initAudioEngine();
+  inst._decodedBuffers = [];
+  for (const s of inst.customSamples) {
+    try {
+      const res = await fetch(s.dataUrl);
+      const arrBuf = await res.arrayBuffer();
+      const decBuf = await audioCtx.decodeAudioData(arrBuf);
+      normalizeBufferToTargetRms(decBuf, 0.22);
+      inst._decodedBuffers.push(decBuf);
+    } catch (e) {
+      inst._decodedBuffers.push(null);
     }
   }
 }
+
 
 function openNewInstrumentModal() {
   document.getElementById("new-inst-modal").classList.remove("hidden");
@@ -3967,7 +3986,6 @@ async function adminRemoveUser(email) {
 window.addEventListener("DOMContentLoaded", () => {
   initAuthSystem();
   loadCatalogFromLocalBackup();
-  rehydrateAllCustomSamples();
   renderCatalog();
   renderStylesSelectors();
   renderPcKeyboardVisual();
