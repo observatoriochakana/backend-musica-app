@@ -461,7 +461,7 @@ app.post('/api/comunidad/sesiones/:id/like', (req, res) => {
   res.json({ ok: true, likes: sesion.likes });
 });
 
-// 4. Editar / Actualizar de forma abierta un Instrumento del catálogo común
+// 4. Editar / Actualizar Instrumento (respeta instrumentos sellados)
 app.put('/api/comunidad/instrumentos/:id', (req, res) => {
   try {
     const db = leerBaseDeDatos();
@@ -469,9 +469,16 @@ app.put('/api/comunidad/instrumentos/:id', (req, res) => {
     const id = Number(req.params.id);
     const idx = db.instrumentos.findIndex(i => i.id === id);
 
+    if (idx >= 0 && db.instrumentos[idx].sealed) {
+      return res.status(403).json({
+        error: 'Este instrumento está sellado. Crea una variante con otro nombre (ej. Charango del Sur).'
+      });
+    }
+
     const actualizado = {
       ...req.body,
       id,
+      sealed: Boolean(req.body.sealed),
       editado_por: req.body.editado_por || 'Comunidad',
       fecha_edicion: new Date().toISOString()
     };
@@ -488,6 +495,7 @@ app.put('/api/comunidad/instrumentos/:id', (req, res) => {
     res.status(500).json({ error: 'Error al guardar instrumento en espacio común' });
   }
 });
+
 
 // 5. Editar / Actualizar de forma abierta un Estilo o Ritmo del catálogo común
 app.put('/api/comunidad/estilos/:id', (req, res) => {
