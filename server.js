@@ -327,122 +327,6 @@ const ADMIN_EMAIL = "observatoriochakana@gmail.com";
 const ADMIN_PASS = "tierra12345";
 
 function ensureUsersTable(db) {
-  if (!Array.isArray(db.usuarios_autorizados)) {
-    db.usuarios_autorizados = [];
-  }
-}
-
-app.post("/api/auth/login", (req, res) => {
-  const email = String(req.body.email || "").trim().toLowerCase();
-  const password = String(req.body.password || "");
-  const deviceId = String(req.body.deviceId || "unknown-device");
-
-  if (!email) {
-    return res.status(400).json({ error: "Ingresa un correo electrónico válido." });
-  }
-
-  if (email === ADMIN_EMAIL) {
-    if (password !== ADMIN_PASS) {
-      return res.status(401).json({ error: "Clave de administrador incorrecta." });
-    }
-    return res.json({ ok: true, role: "admin", email: ADMIN_EMAIL });
-  }
-
-  const db = readDB();
-  ensureUsersTable(db);
-  const user = db.usuarios_autorizados.find(u => u.email === email);
-
-  if (!user) {
-    return res.status(403).json({
-      error: "Correo no autorizado. Solicita al administrador que libere tu acceso."
-    });
-  }
-
-  if (!Array.isArray(user.devices)) user.devices = [];
-
-  if (!user.devices.includes(deviceId)) {
-    if (user.devices.length >= 2) {
-      return res.status(403).json({
-        error: "Límite alcanzado: este correo ya está activo en 2 dispositivos."
-      });
-    }
-    user.devices.push(deviceId);
-    writeDB(db);
-  }
-
-  return res.json({
-    ok: true,
-    role: "user",
-    email: user.email,
-    devicesUsed: user.devices.length
-  });
-});
-
-app.get("/api/admin/users", (req, res) => {
-  const adminEmail = String(req.headers["x-admin-email"] || "").toLowerCase();
-  if (adminEmail !== ADMIN_EMAIL) return res.status(403).json({ error: "Acceso denegado." });
-  const db = readDB();
-  ensureUsersTable(db);
-  res.json({ users: db.usuarios_autorizados });
-});
-
-app.post("/api/admin/users", (req, res) => {
-  const adminEmail = String(req.headers["x-admin-email"] || "").toLowerCase();
-  const newEmail = String(req.body.email || "").trim().toLowerCase();
-  if (adminEmail !== ADMIN_EMAIL) return res.status(403).json({ error: "Acceso denegado." });
-  if (!newEmail || !newEmail.includes("@")) {
-    return res.status(400).json({ error: "Correo electrónico inválido." });
-  }
-
-  const db = readDB();
-  ensureUsersTable(db);
-  if (db.usuarios_autorizados.some(u => u.email === newEmail)) {
-    return res.status(400).json({ error: "Ese correo ya está liberado." });
-  }
-
-  db.usuarios_autorizados.push({
-    email: newEmail,
-    devices: [],
-    createdAt: new Date().toISOString()
-  });
-  writeDB(db);
-  res.json({ ok: true, users: db.usuarios_autorizados });
-});
-
-app.post("/api/admin/users/reset-devices", (req, res) => {
-  const adminEmail = String(req.headers["x-admin-email"] || "").toLowerCase();
-  const targetEmail = String(req.body.email || "").trim().toLowerCase();
-  if (adminEmail !== ADMIN_EMAIL) return res.status(403).json({ error: "Acceso denegado." });
-
-  const db = readDB();
-  ensureUsersTable(db);
-  const user = db.usuarios_autorizados.find(u => u.email === targetEmail);
-  if (user) {
-    user.devices = [];
-    writeDB(db);
-  }
-  res.json({ ok: true, users: db.usuarios_autorizados });
-});
-
-app.delete("/api/admin/users", (req, res) => {
-  const adminEmail = String(req.headers["x-admin-email"] || "").toLowerCase();
-  const targetEmail = String(req.body.email || "").trim().toLowerCase();
-  if (adminEmail !== ADMIN_EMAIL) return res.status(403).json({ error: "Acceso denegado." });
-
-  const db = readDB();
-  ensureUsersTable(db);
-  db.usuarios_autorizados = db.usuarios_autorizados.filter(u => u.email !== targetEmail);
-  writeDB(db);
-  res.json({ ok: true, users: db.usuarios_autorizados });
-});
-
-// ==========================================================================
-// CONTROL DE ACCESO, ROLES Y LÍMITE DE 2 DISPOSITIVOS POR USUARIO
-// ==========================================================================
-const ADMIN_EMAIL = "observatoriochakana@gmail.com";
-const ADMIN_PASS = "tierra12345";
-
-function ensureUsersTable(db) {
   if (!Array.isArray(db.usuarios_autorizados)) db.usuarios_autorizados = [];
 }
 
@@ -458,7 +342,7 @@ app.post("/api/auth/login", (req, res) => {
     return res.json({ ok: true, role: "admin", email: ADMIN_EMAIL });
   }
 
-  const db = readDB();
+  const db = leerBaseDeDatos();
   ensureUsersTable(db);
   const user = db.usuarios_autorizados.find(u => u.email === email);
   if (!user) return res.status(403).json({ error: "Correo no autorizado. Solicita acceso al administrador." });
@@ -469,14 +353,14 @@ app.post("/api/auth/login", (req, res) => {
       return res.status(403).json({ error: "Límite alcanzado: este correo ya está activo en 2 dispositivos." });
     }
     user.devices.push(deviceId);
-    writeDB(db);
+    guardarBaseDeDatos(db);
   }
   return res.json({ ok: true, role: "user", email: user.email, devicesUsed: user.devices.length });
 });
 
 app.get("/api/admin/users", (req, res) => {
   if (String(req.headers["x-admin-email"] || "").toLowerCase() !== ADMIN_EMAIL) return res.status(403).json({ error: "Acceso denegado." });
-  const db = readDB();
+  const db = leerBaseDeDatos();
   ensureUsersTable(db);
   res.json({ users: db.usuarios_autorizados });
 });
@@ -486,32 +370,32 @@ app.post("/api/admin/users", (req, res) => {
   const newEmail = String(req.body.email || "").trim().toLowerCase();
   if (!newEmail || !newEmail.includes("@")) return res.status(400).json({ error: "Correo electrónico inválido." });
 
-  const db = readDB();
+  const db = leerBaseDeDatos();
   ensureUsersTable(db);
   if (db.usuarios_autorizados.some(u => u.email === newEmail)) return res.status(400).json({ error: "Ese correo ya está liberado." });
 
   db.usuarios_autorizados.push({ email: newEmail, devices: [], createdAt: new Date().toISOString() });
-  writeDB(db);
+  guardarBaseDeDatos(db);
   res.json({ ok: true, users: db.usuarios_autorizados });
 });
 
 app.post("/api/admin/users/reset-devices", (req, res) => {
   if (String(req.headers["x-admin-email"] || "").toLowerCase() !== ADMIN_EMAIL) return res.status(403).json({ error: "Acceso denegado." });
   const targetEmail = String(req.body.email || "").trim().toLowerCase();
-  const db = readDB();
+  const db = leerBaseDeDatos();
   ensureUsersTable(db);
   const user = db.usuarios_autorizados.find(u => u.email === targetEmail);
-  if (user) { user.devices = []; writeDB(db); }
+  if (user) { user.devices = []; guardarBaseDeDatos(db); }
   res.json({ ok: true, users: db.usuarios_autorizados });
 });
 
 app.delete("/api/admin/users", (req, res) => {
   if (String(req.headers["x-admin-email"] || "").toLowerCase() !== ADMIN_EMAIL) return res.status(403).json({ error: "Acceso denegado." });
   const targetEmail = String(req.body.email || "").trim().toLowerCase();
-  const db = readDB();
+  const db = leerBaseDeDatos();
   ensureUsersTable(db);
   db.usuarios_autorizados = db.usuarios_autorizados.filter(u => u.email !== targetEmail);
-  writeDB(db);
+  guardarBaseDeDatos(db);
   res.json({ ok: true, users: db.usuarios_autorizados });
 });
 
