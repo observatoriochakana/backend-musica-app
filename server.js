@@ -1,33 +1,18 @@
 const express = require('express');
-const http = require('http');
-const { Server } = require('socket.io');
 const multer = require('multer');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 
 const app = express();
-const server = http.createServer(app);
-const io = new Server(server, {
-    cors: {
-        origin: [
-            'https://vercel.app',
-            'http://localhost:5500',
-            'http://127.0.0.1:5500',
-            'http://localhost:5173',
-            'http://localhost:3000'
-        ],
-        methods: ['GET', 'POST']
-    }
-});
-
 const PORT = process.env.PORT || 3001;
 const FREESOUND_API_KEY = process.env.FREESOUND_API_KEY || process.env.VITE_FREESOUND_API_KEY || '';
 
-// 1. Habilitar CORS (Frontend en Vercel y desarrollo local en VS Code)
+// 1. Habilitar CORS para ethnoreaper.vercel.app y desarrollo local
 app.use(cors({
     origin: [
-        'https://mi-app-musical-frontend.vercel.app',
+        'https://vercel.app',
+        'https://vercel.app',
         'http://localhost:5500',
         'http://127.0.0.1:5500',
         'http://localhost:5173',
@@ -416,73 +401,123 @@ app.delete("/api/admin/users", (req, res) => {
 });
 
 // ==========================================================================
-// SALAS DE JAM EN VIVO MULTIJUGADOR (SOCKET.IO)
+// ESPACIO COMÚN EDITABLE: SESIONES ABIERTAS, INSTRUMENTOS Y RITMOS/ESTILOS
 // ==========================================================================
-const jamRooms = new Map();
+function ensureCommunityTables(db) {
+  if (!Array.isArray(db.sesiones_comunidad)) db.sesiones_comunidad = [];
+  if (!Array.isArray(db.instrumentos)) db.instrumentos = [];
+  if (!Array.isArray(db.estilos_musicales)) db.estilos_musicales = [];
+}
 
-io.on('connection', (socket) => {
-  socket.on('join-jam-room', ({ roomId, userName }) => {
-    const cleanRoom = String(roomId || '').trim().toUpperCase();
-    if (!cleanRoom) return;
-
-    socket.join(cleanRoom);
-    socket.data.roomId = cleanRoom;
-    socket.data.userName = userName || 'Músico Invitado';
-
-    if (!jamRooms.has(cleanRoom)) {
-      jamRooms.set(cleanRoom, { users: new Map() });
-    }
-    const room = jamRooms.get(cleanRoom);
-    room.users.set(socket.id, socket.data.userName);
-
-    io.to(cleanRoom).emit('jam-users-update', {
-      roomId: cleanRoom,
-      users: Array.from(room.users.values())
-    });
-  });
-
-  // Transmitir nota tocada en vivo a los demás músicos de la sala
-  socket.on('jam-live-note', (payload) => {
-    const roomId = socket.data.roomId;
-    if (!roomId) return;
-    socket.to(roomId).emit('jam-live-note', {
-      ...payload,
-      sender: socket.data.userName
-    });
-  });
-
-  // Sincronizar cambios en el Piano Roll (agregar o borrar notas)
-  socket.on('jam-sync-tracks', (payload) => {
-    const roomId = socket.data.roomId;
-    if (!roomId) return;
-    socket.to(roomId).emit('jam-sync-tracks', payload);
-  });
-
-  // Sincronizar Play / Stop y BPM
-  socket.on('jam-transport', (payload) => {
-    const roomId = socket.data.roomId;
-    if (!roomId) return;
-    socket.to(roomId).emit('jam-transport', payload);
-  });
-
-  socket.on('disconnect', () => {
-    const roomId = socket.data.roomId;
-    if (roomId && jamRooms.has(roomId)) {
-      const room = jamRooms.get(roomId);
-      room.users.delete(socket.id);
-      if (room.users.size === 0) {
-        jamRooms.delete(roomId);
-      } else {
-        io.to(roomId).emit('jam-users-update', {
-          roomId,
-          users: Array.from(room.users.values())
-        });
-      }
-    }
-  });
+// 1. Obtener todas las sesiones compartidas por la comunidad
+app.get('/api/comunidad/sesiones', (req, res) => {
+  try {
+    const db = leerBaseDeDatos();
+    ensureCommunityTables(db);
+    res.json({ sesiones: db.sesiones_comunidad });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al cargar sesiones de la comunidad' });
+  }
 });
 
-server.listen(PORT, () => {
-  console.log(`Servidor EthnoReaper Studio + Jam en Vivo corriendo en el puerto ${PORT}`);
+// 2. Publicar / Compartir una sesión abierta al muro común
+app.post('/api/comunidad/sesiones', (req, res) => {
+  try {
+    const db = leerBaseDeDatos();
+    ensureCommunityTables(db);
+
+    const nuevaSesion = {
+      id: Date.now(),
+      titulo: String(req.body.titulo || 'Sesión Abierta Tiny Desk').trim(),
+      autor: String(req.body.autor || 'Músico Invitado').trim(),
+      descripcion: String(req.body.descripcion || '').trim(),
+      bpm: Number(req.body.bpm) || 105,
+      scale: req.body.scale || 'Cromática',
+      baseTuning: Number(req.body.baseTuning) || 440,
+      timeSignature: req.body.timeSignature || '4/4',
+      swing: Number(req.body.swing) || 0,
+      tracks: Array.isArray(req.body.tracks) ? req.body.tracks : [],
+      fxMaster: req.body.fxMaster || {},
+      likes: 0,
+      fecha: new Date().toISOString()
+    };
+
+    db.sesiones_comunidad.unshift(nuevaSesion);
+    guardarBaseDeDatos(db);
+    res.json({ ok: true, sesion: nuevaSesion, sesiones: db.sesiones_comunidad });
+  } catch (err) {
+    res.status(500).json({ error: 'No se pudo compartir la sesión' });
+  }
+});
+
+// 3. Dar "Me gusta" a una sesión compartida
+app.post('/api/comunidad/sesiones/:id/like', (req, res) => {
+  const db = leerBaseDeDatos();
+  ensureCommunityTables(db);
+  const sesion = db.sesiones_comunidad.find(s => s.id === Number(req.params.id));
+  if (!sesion) return res.status(404).json({ error: 'Sesión no encontrada' });
+  sesion.likes = (sesion.likes || 0) + 1;
+  guardarBaseDeDatos(db);
+  res.json({ ok: true, likes: sesion.likes });
+});
+
+// 4. Editar / Actualizar de forma abierta un Instrumento del catálogo común
+app.put('/api/comunidad/instrumentos/:id', (req, res) => {
+  try {
+    const db = leerBaseDeDatos();
+    ensureCommunityTables(db);
+    const id = Number(req.params.id);
+    const idx = db.instrumentos.findIndex(i => i.id === id);
+
+    const actualizado = {
+      ...req.body,
+      id,
+      editado_por: req.body.editado_por || 'Comunidad',
+      fecha_edicion: new Date().toISOString()
+    };
+
+    if (idx >= 0) {
+      db.instrumentos[idx] = { ...db.instrumentos[idx], ...actualizado };
+    } else {
+      db.instrumentos.push(actualizado);
+    }
+
+    guardarBaseDeDatos(db);
+    res.json({ ok: true, instrumento: actualizado });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al guardar instrumento en espacio común' });
+  }
+});
+
+// 5. Editar / Actualizar de forma abierta un Estilo o Ritmo del catálogo común
+app.put('/api/comunidad/estilos/:id', (req, res) => {
+  try {
+    const db = leerBaseDeDatos();
+    ensureCommunityTables(db);
+    const id = Number(req.params.id);
+    const idx = db.estilos_musicales.findIndex(e => e.id === id);
+
+    const actualizado = {
+      ...req.body,
+      id,
+      editado_por: req.body.editado_por || 'Comunidad',
+      fecha_edicion: new Date().toISOString()
+    };
+
+    if (idx >= 0) {
+      db.estilos_musicales[idx] = { ...db.estilos_musicales[idx], ...actualizado };
+    } else {
+      db.estilos_musicales.push(actualizado);
+    }
+
+    guardarBaseDeDatos(db);
+    res.json({ ok: true, estilo: actualizado });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al guardar estilo en espacio común' });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`Servidor EthnoReaper Studio + Comunidad Abierta corriendo en puerto ${PORT}`);
 });
 
